@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}The Daily Simon{% endblock %}</title>
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<style>
+  :root {
+    --paper: #faf7f0;
+    --ink: #1c1a17;
+    --muted: #7a736a;
+    --line: #e2dcd0;
+    --accent: #8b2f2f;
+    --good: #2e6b46;
+    --bad: #9a4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.55 "Iowan Old Style", "Palatino", Georgia, serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 80px; }
+  header.masthead { text-align: center; padding: 34px 0 12px; border-bottom: 3px double var(--ink); }
+  header.masthead h1 { font-size: 42px; margin: 0; letter-spacing: 1px; font-weight: 700; }
+  header.masthead .date { color: var(--muted); font-style: italic; margin-top: 4px; }
+  nav { display: flex; justify-content: center; gap: 22px; padding: 10px 0;
+        border-bottom: 1px solid var(--line); margin-bottom: 26px;
+        font-family: -apple-system, "Helvetica Neue", sans-serif; font-size: 13px;
+        text-transform: uppercase; letter-spacing: 1.5px; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover, nav a.on { color: var(--accent); }
+  .cats { display: flex; justify-content: center; gap: 8px; margin: 0 0 18px;
+          font-family: -apple-system, "Helvetica Neue", sans-serif; font-size: 14px; }
+  .cats a { color: var(--muted); text-decoration: none; padding: 6px 18px;
+            border: 1px solid var(--line); border-radius: 18px; }
+  .cats a.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  article.item h2 a { color: var(--ink); text-decoration: none; }
+  article.item h2 a:hover { color: var(--accent); }
+  .meta { font-family: -apple-system, "Helvetica Neue", sans-serif; font-size: 12px;
+          color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .score { display: inline-block; min-width: 30px; text-align: center; padding: 1px 7px;
+           border-radius: 12px; font-weight: 600; font-size: 12px;
+           background: var(--line); color: var(--muted); }
+  .score.hi  { background: #2e6b46; color: #fff; }
+  .score.mid { background: #b98a2e; color: #fff; }
+  .reason { font-style: italic; color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+  .summary { color: #45403a; margin: 8px 0 10px; font-size: 15px; }
+  .also { font-family: -apple-system, sans-serif; font-size: 12px; color: var(--muted);
+          margin: -4px 0 10px; }
+  .also a { color: var(--muted); text-decoration: underline dotted; }
+  .also a:hover { color: var(--accent); }
+  .thumb img { width: 100%; display: block; object-fit: cover; filter: sepia(0.12); }
+
+  /* ── newspaper tiers ─────────────────────────────── */
+  article.lead { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px;
+                 padding: 28px 0; border-bottom: 3px double var(--ink); align-items: start; }
+  article.lead h2 { font-size: 34px; margin: 4px 0 8px; line-height: 1.15; }
+  article.lead .summary { font-size: 17px; line-height: 1.6; }
+  article.lead .thumb img { max-height: 340px; }
+  article.lead .thumb { order: 2; }
+  article.lead:not(:has(.thumb)) { grid-template-columns: 1fr; }
+
+  .tier-secondary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0;
+                    border-bottom: 1px solid var(--ink); }
+  .tier-secondary article { padding: 22px 20px; border-left: 1px solid var(--line); }
+  .tier-secondary article:first-child { border-left: none; padding-left: 0; }
+  .tier-secondary article:last-child { padding-right: 0; }
+  .tier-secondary h2 { font-size: 20px; margin: 6px 0; line-height: 1.25; }
+  .tier-secondary .thumb img { max-height: 150px; margin-bottom: 10px; }
+
+  .tier-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .tier-grid article { padding: 18px 20px; border-bottom: 1px solid var(--line);
+                       border-left: 1px solid var(--line); }
+  .tier-grid article:nth-child(3n+1) { border-left: none; padding-left: 0; }
+  .tier-grid article:nth-child(3n) { padding-right: 0; }
+  .tier-grid h2 { font-size: 17px; margin: 5px 0; line-height: 1.3; }
+  .tier-grid .summary { font-size: 13.5px; margin: 6px 0 8px; }
+  .tier-grid .thumb img { max-height: 120px; margin-bottom: 8px; }
+
+  @media (max-width: 900px) {
+    article.lead { grid-template-columns: 1fr; }
+    .tier-secondary, .tier-grid { grid-template-columns: 1fr; }
+    .tier-secondary article, .tier-grid article { border-left: none; padding-left: 0; padding-right: 0; }
+  }
+
+  .actions { display: flex; gap: 6px; }
+  .actions button {
+    font: 14px -apple-system, "Helvetica Neue", sans-serif; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 2px 10px;
+    color: var(--muted);
+  }
+  .actions button:hover { border-color: var(--muted); }
+  .actions button.chosen-up   { background: var(--good); color: #fff; border-color: var(--good); }
+  .actions button.chosen-mid  { background: #b98a2e; color: #fff; border-color: #b98a2e; }
+  .actions button.chosen-down { background: var(--bad);  color: #fff; border-color: var(--bad); }
+  .toolbar { display: flex; justify-content: space-between; align-items: center;
+             font-family: -apple-system, sans-serif; font-size: 13px; color: var(--muted); }
+  .toolbar form { display: inline; }
+  .toolbar button { background: none; border: 1px solid var(--line); border-radius: 14px;
+                    padding: 3px 12px; cursor: pointer; color: var(--muted); }
+  input[type=text], textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; font: inherit;
+  }
+  textarea { min-height: 320px; font: 14px/1.6 ui-monospace, Menlo, monospace; }
+  .btn { background: var(--ink); color: var(--paper); border: none; border-radius: 6px;
+         padding: 8px 18px; font: 14px -apple-system, sans-serif; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td, th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  .dim { color: var(--muted); }
+  /* ── deep dives ─────────────────────────────────── */
+  .dive-list .day-head { font-family: -apple-system, sans-serif; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted);
+    border-bottom: 1px solid var(--line); padding-bottom: 6px; margin: 30px 0 4px; }
+  .dive-list a.dive { display: block; padding: 14px 0; border-bottom: 1px solid var(--line);
+    color: var(--ink); text-decoration: none; }
+  .dive-list a.dive:hover h2 { color: var(--accent); }
+  .dive-list h2 { font-size: 22px; margin: 2px 0; }
+  .kind-chip { display: inline-block; font: 600 11px -apple-system, sans-serif;
+    text-transform: uppercase; letter-spacing: 1px; padding: 2px 10px;
+    border-radius: 10px; background: var(--line); color: var(--muted); }
+  .kind-chip.tech { background: #2b3a55; color: #fff; }
+  .kind-chip.news { background: var(--accent); color: #fff; }
+  .kind-chip.wellbeing { background: var(--good); color: #fff; }
+  .kind-chip.china { background: #7a5c1e; color: #fff; }
+  article.dive-body { max-width: 760px; margin: 0 auto; }
+  article.dive-body h1 { font-size: 34px; line-height: 1.15; margin: 18px 0 6px; }
+  article.dive-body h2 { font-size: 24px; margin: 28px 0 8px; }
+  article.dive-body h3 { font-size: 19px; margin: 22px 0 6px; }
+  article.dive-body p { font-size: 17px; line-height: 1.65; }
+  article.dive-body a { color: var(--accent); }
+  article.dive-body figure { margin: 22px 0; }
+  article.dive-body img, article.dive-body svg { max-width: 100%; height: auto; }
+  article.dive-body figcaption { font: italic 13px Georgia, serif; color: var(--muted);
+    margin-top: 6px; }
+  article.dive-body blockquote { border-left: 3px solid var(--accent); margin: 18px 0;
+    padding: 4px 0 4px 18px; font-style: italic; color: #45403a; }
+  .dive-sources { max-width: 760px; margin: 34px auto 0; border-top: 1px solid var(--line);
+    padding-top: 12px; font-size: 13px; }
+  .dive-sources a { color: var(--muted); word-break: break-all; }
+  .wish-box { max-width: 760px; margin: 34px auto 0; background: #fff;
+    border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+  .wish-box h3 { margin: 0 0 8px; font-size: 16px; }
+  .wish-box select { padding: 7px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; font: inherit; }
+  .htmx-indicator { display: none; }
+  .htmx-request.htmx-indicator, .htmx-request .htmx-indicator { display: inline; font-style: italic; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <h1>The Daily Simon</h1>
+    <div class="date">{% block date %}{% endblock %}</div>
+  </header>
+  <nav>
+    <a href="/" class="{{ 'on' if active == 'feed' }}">Feed</a>
+    <a href="/dives" class="{{ 'on' if active == 'dives' }}">Deep Dives</a>
+    <a href="/sources" class="{{ 'on' if active == 'sources' }}">Sources</a>
+    <a href="/profile" class="{{ 'on' if active == 'profile' }}">Taste Profile</a>
+  </nav>
+  {% block content %}{% endblock %}
+</div>
+</body>
+</html>

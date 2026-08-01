@@ -1,0 +1,21 @@
+<div id="profile-body">
+  {% if status %}
+  <p style="padding:10px 14px; border-radius:6px; font-family:-apple-system,sans-serif; font-size:14px;
+            background:{{ '#e7f0e9' if status_ok else '#f3e6e6' }};
+            color:{{ '#2e6b46' if status_ok else '#9a4444' }};">{{ status }}</p>
+  {% endif %}
+  <div style="display:flex; gap:12px; align-items:center; justify-content:center; padding:8px 0;">
+    <button class="btn" style="background:#8b2f2f;"
+            hx-post="/profile/reflect" hx-target="#profile-body" hx-swap="outerHTML"
+            hx-disabled-elt="this" hx-indicator="#reflect-spin">🧠 Reflect now</button>
+    <span id="reflect-spin" class="htmx-indicator dim">Reflecting… rewriting your portrait, up to a minute.</span>
+    <span class="dim" style="font-size:13px;">{{ pending_fb }} vote(s) waiting to be learned from (needs ≥ 3)</span>
+  </div>
+  <details class="raw">
+    <summary>Edit the raw profile text</summary>
+    <form method="post" action="/profile" style="display:grid; gap:12px; margin-top:12px;">
+      <textarea name="text">{{ text }}</textarea>
+      <div><button class="btn" type="submit">Save profile</button></div>
+    </form>
+  </details>
+</div>

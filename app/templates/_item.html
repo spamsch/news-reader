@@ -1,0 +1,43 @@
+<article class="item {{ variant | default('compact') }}" id="item-{{ item.id }}">
+  {% if item.image %}<a class="thumb" href="{{ item.link }}" target="_blank" rel="noopener"
+      onclick="fetch('/read/{{ item.id }}', {method: 'POST'})"><img src="{{ item.image }}" alt="" referrerpolicy="no-referrer" onerror="this.closest('a').remove()"></a>{% endif %}
+  <div class="body">
+    <div class="meta">
+      {% if item.score is not none %}
+        <span class="score {{ 'hi' if item.score >= 70 else 'mid' if item.score >= 45 else '' }}">{{ item.score }}</span>
+      {% else %}
+        <span class="score">…</span>
+      {% endif %}
+      <span>{{ item.source }}</span>
+      {% if item.published %}<span>· {{ item.published[5:16] }}</span>{% endif %}
+    </div>
+    <h2><a href="{{ item.link }}" target="_blank" rel="noopener"
+           onclick="fetch('/read/{{ item.id }}', {method: 'POST'})">{{ item.title }}</a></h2>
+    {% if item.reason %}<div class="reason">{{ item.reason }}</div>{% endif %}
+    {% set cut = 500 if variant == 'lead' else 260 if variant == 'secondary' else 150 %}
+    {% if item.summary %}<p class="summary">{{ item.summary[:cut] }}{% if item.summary|length > cut %}…{% endif %}</p>{% endif %}
+    {% set also = (dups | default({})).get(item.id) %}
+    {% if also %}
+    <div class="also">Also covered by
+      {% for a in also %}<a href="{{ a.link }}" target="_blank" rel="noopener">{{ a.source }}</a>{{ ", " if not loop.last }}{% endfor %}
+    </div>
+    {% endif %}
+    <div class="actions">
+      <form hx-post="/feedback/{{ item.id }}" hx-target="#item-{{ item.id }}" hx-swap="outerHTML">
+        <input type="hidden" name="verdict" value="1">
+        <input type="hidden" name="variant" value="{{ variant | default('compact') }}">
+        <button type="submit" title="More like this" class="{{ 'chosen-up' if fb.get(item.id) == 1 }}">👍</button>
+      </form>
+      <form hx-post="/feedback/{{ item.id }}" hx-target="#item-{{ item.id }}" hx-swap="outerHTML">
+        <input type="hidden" name="verdict" value="0">
+        <input type="hidden" name="variant" value="{{ variant | default('compact') }}">
+        <button type="submit" title="Topic yes, article no" class="{{ 'chosen-mid' if fb.get(item.id) == 0 }}">👌</button>
+      </form>
+      <form hx-post="/feedback/{{ item.id }}" hx-target="#item-{{ item.id }}" hx-swap="outerHTML">
+        <input type="hidden" name="verdict" value="-1">
+        <input type="hidden" name="variant" value="{{ variant | default('compact') }}">
+        <button type="submit" title="Not for me" class="{{ 'chosen-down' if fb.get(item.id) == -1 }}">👎</button>
+      </form>
+    </div>
+  </div>
+</article>

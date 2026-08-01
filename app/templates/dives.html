@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% set active = "dives" %}
+{% block title %}Deep Dives — The Daily Simon{% endblock %}
+{% block content %}
+
+<div class="toolbar">
+  <span>Vier recherchierte Artikel pro Nacht: Tech · Global News · Wellbeing · China</span>
+  <form method="post" action="/dives/generate">
+    <button type="submit">✍︎ Fehlende jetzt generieren</button>
+  </form>
+</div>
+
+{% if not days %}
+  <p class="dim" style="text-align:center; padding: 60px 0;">
+    Noch keine Deep Dives. <em>Fehlende jetzt generieren</em> stößt den ersten Lauf an —
+    Recherche und Schreiben dauern einige Minuten pro Artikel.
+  </p>
+{% endif %}
+
+<div class="dive-list">
+  {% for day, items in days.items() %}
+    <div class="day-head">{{ day }}</div>
+    {% for d in items %}
+      <a class="dive" href="/dives/{{ d.id }}">
+        <span class="kind-chip {{ d.kind }}">{{ labels.get(d.kind, d.kind) }}</span>
+        <h2>{{ d.title }}</h2>
+      </a>
+    {% endfor %}
+  {% endfor %}
+</div>
+
+<div class="wish-box">
+  <h3>Wünsche für den nächsten Run</h3>
+  <p class="dim" style="font-size:13px; margin: 0 0 10px;">
+    Wird beim nächsten nächtlichen Lauf berücksichtigt und dann abgehakt.
+    {% if pending_wishes %}Offen: {{ pending_wishes }}.{% endif %}
+  </p>
+  <form method="post" action="/dives/wish" style="display:flex; gap:8px; flex-wrap:wrap;">
+    <select name="kind">
+      <option value="all">Alle</option>
+      <option value="tech">Tech</option>
+      <option value="news">Global News</option>
+      <option value="wellbeing">Wellbeing</option>
+      <option value="china">China</option>
+    </select>
+    <input type="text" name="text" placeholder="z.B. Mehr zu lokalen LLMs / weniger Politik / Thema X vertiefen" style="flex:1; min-width: 240px;">
+    <button class="btn" type="submit">Merken</button>
+  </form>
+</div>
+
+{% endblock %}

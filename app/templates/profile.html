@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% set active = "profile" %}
+{% block content %}
+<style>
+  .portrait { max-width: 900px; margin: 0 auto; }
+  .portrait .intro { font-size: 18px; font-style: italic; color: #45403a;
+                     text-align: center; margin: 6px 0 30px; line-height: 1.6; }
+  .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; }
+  @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } }
+  h3.rule { font-family: -apple-system, sans-serif; font-size: 12px; letter-spacing: 2px;
+            text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--ink);
+            padding-bottom: 6px; margin: 0 0 14px; }
+  ul.interests { list-style: none; padding: 0; margin: 0; }
+  ul.interests li { padding: 10px 0 10px 26px; border-bottom: 1px solid var(--line);
+                    position: relative; line-height: 1.5; }
+  ul.interests li::before { content: "◆"; position: absolute; left: 2px; top: 10px;
+                            color: var(--accent); font-size: 11px; }
+  ul.dislikes li::before { content: "◇"; color: var(--muted); }
+  ul.dislikes li { color: var(--muted); }
+  .statgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 22px; }
+  .stat { text-align: center; border: 1px solid var(--line); border-radius: 8px;
+          padding: 12px 6px; background: #fff; }
+  .stat .n { font-size: 26px; font-weight: 700; }
+  .stat .l { font-family: -apple-system, sans-serif; font-size: 11px; color: var(--muted);
+             text-transform: uppercase; letter-spacing: 1px; }
+  .loved li { font-size: 14px; padding: 6px 0; border-bottom: 1px dotted var(--line); list-style: none; }
+  .loved li a { color: var(--ink); text-decoration: none; }
+  .loved li a:hover { color: var(--accent); }
+  .loved li .src { color: var(--muted); font-size: 12px; font-family: -apple-system, sans-serif; }
+  .loved { padding: 0; margin: 0; }
+  .srcbar { display: flex; align-items: center; gap: 8px; font-size: 13px;
+            font-family: -apple-system, sans-serif; padding: 3px 0; color: var(--muted); }
+  .srcbar .bar { height: 8px; background: var(--good); border-radius: 4px; }
+  details.raw { margin-top: 34px; }
+  details.raw summary { cursor: pointer; font-family: -apple-system, sans-serif;
+                        font-size: 13px; color: var(--muted); }
+</style>
+
+<div class="portrait">
+  <h2 style="text-align:center; font-size:28px; margin-bottom:2px;">Reader's Portrait</h2>
+  <p class="dim" style="text-align:center; font-size:13px; margin-top:0;">
+    Rewritten {{ reflections }} time(s) from your votes · last updated {{ updated_at }} UTC
+  </p>
+
+  {% if parsed.intro %}<p class="intro">“{{ parsed.intro }}”</p>{% endif %}
+
+  <div class="cols">
+    <div>
+      <h3 class="rule">What draws you in</h3>
+      <ul class="interests">
+        {% for i in parsed.interests %}<li>{{ i }}</li>{% else %}<li class="dim">Nothing learned yet — vote on some articles.</li>{% endfor %}
+      </ul>
+
+      <h3 class="rule" style="margin-top:30px;">What you pass by</h3>
+      <ul class="interests dislikes">
+        {% for d in parsed.dislikes %}<li>{{ d }}</li>{% else %}<li class="dim">No dislikes recorded yet.</li>{% endfor %}
+      </ul>
+    </div>
+
+    <div>
+      <h3 class="rule">What's driving this</h3>
+      <div class="statgrid">
+        <div class="stat"><div class="n">{{ votes.get(1, 0) }}</div><div class="l">👍 loved</div></div>
+        <div class="stat"><div class="n">{{ votes.get(0, 0) }}</div><div class="l">👌 topic only</div></div>
+        <div class="stat"><div class="n">{{ votes.get(-1, 0) }}</div><div class="l">👎 passed</div></div>
+      </div>
+
+      {% if loved %}
+      <h3 class="rule">Recently loved</h3>
+      <ul class="loved">
+        {% for l in loved %}
+        <li><a href="{{ l.link }}" target="_blank" rel="noopener">{{ l.title }}</a>
+            <span class="src">— {{ l.source }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if top_sources %}
+      <h3 class="rule" style="margin-top:26px;">Sources you trust</h3>
+      {% set maxups = top_sources[0].ups if top_sources[0].ups else 1 %}
+      {% for s in top_sources %}
+      <div class="srcbar">
+        <span style="width:130px;">{{ s.name }}</span>
+        <div class="bar" style="width:{{ (s.ups / maxups * 120) | int }}px;"></div>
+        <span>{{ s.ups }}</span>
+      </div>
+      {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div style="margin-top:34px;">
+    {% include "_profile_body.html" ignore missing %}
+  </div>
+</div>
+{% endblock %}

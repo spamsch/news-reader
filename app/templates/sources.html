@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% set active = "sources" %}
+{% block content %}
+<h2 style="font-size:24px;">Sources</h2>
+<table>
+  <tr><th>Name</th><th>Category</th><th>Items</th><th></th></tr>
+  {% for s in sources %}
+  <tr class="{{ 'dim' if not s.active }}">
+    <td>{{ s.name }}<br><span class="dim" style="font-size:12px;">{{ s.url }}</span></td>
+    <td>{{ s.category }}</td>
+    <td>{{ s.n }}</td>
+    <td>
+      <form method="post" action="/sources/{{ s.id }}/toggle">
+        <button class="btn" style="background:{{ '#7a736a' if s.active else '#2e6b46' }}; padding:4px 12px; font-size:12px;">
+          {{ 'Pause' if s.active else 'Activate' }}
+        </button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h3 style="margin-top:36px;">Add a feed</h3>
+<form method="post" action="/sources" style="display:grid; gap:10px; max-width:480px;">
+  <input type="text" name="name" placeholder="Name" required>
+  <input type="text" name="url" placeholder="RSS/Atom URL" required>
+  <input type="text" name="category" placeholder="Category (optional)">
+  <button class="btn" type="submit">Add source</button>
+</form>
+{% endblock %}

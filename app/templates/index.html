@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% set active = "feed" %}
+{% block date %}{{ today }}{% endblock %}
+{% block content %}
+<div class="cats">
+  <a href="/?view={{ view }}&days={{ days }}" class="{{ 'on' if cat == 'all' }}">All</a>
+  <a href="/?view={{ view }}&days={{ days }}&cat=tech" class="{{ 'on' if cat == 'tech' }}">Tech</a>
+  <a href="/?view={{ view }}&days={{ days }}&cat=news" class="{{ 'on' if cat == 'news' }}">News</a>
+</div>
+
+<div class="toolbar">
+  <span>
+    {% if view == "unread" %}
+      Unread · <a href="/?view=all&cat={{ cat }}&days={{ days }}">show all</a>
+    {% else %}
+      All · <a href="/?view=unread&cat={{ cat }}&days={{ days }}">unread only</a>
+    {% endif %}
+    · last {{ days }} days
+    {% if days == 2 %}(<a href="/?view={{ view }}&cat={{ cat }}&days=7">7 days</a>){% else %}(<a href="/?view={{ view }}&cat={{ cat }}&days=2">2 days</a>){% endif %}
+  </span>
+  <form method="post" action="/refresh"><button type="submit">↻ Neue Artikel laden</button></form>
+</div>
+
+{% if refreshing %}
+<p style="text-align:center; margin: 14px 0; padding: 10px; background: #fff;
+   border: 1px solid var(--line); border-radius: 8px; font: 14px -apple-system, sans-serif;"
+   class="dim">
+  ⏳ Neue Artikel werden geladen und bewertet — dauert 1–2 Minuten.
+  <a href="/?view={{ view }}&cat={{ cat }}&days={{ days }}">Neu laden</a>, um sie zu sehen.
+</p>
+{% endif %}
+
+{% if not items %}
+  <p class="dim" style="text-align:center; padding: 60px 0;">
+    Nothing here yet. Hit <em>Refresh now</em> — fetching and scoring takes a minute.
+  </p>
+{% else %}
+
+{% with item = items[0], variant = 'lead' %}{% include "_item.html" %}{% endwith %}
+
+{% if items|length > 1 %}
+<div class="tier-secondary">
+  {% for item in items[1:4] %}
+    {% with variant = 'secondary' %}{% include "_item.html" %}{% endwith %}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if items|length > 4 %}
+<div class="tier-grid">
+  {% for item in items[4:] %}
+    {% with variant = 'compact' %}{% include "_item.html" %}{% endwith %}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% endif %}
+
+<p class="dim" style="text-align:center; margin-top: 30px; font-size: 13px;">
+  Taste profile last updated {{ profile_updated }} UTC — <a href="/profile">view</a>
+</p>
+{% endblock %}
