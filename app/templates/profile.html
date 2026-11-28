@@ -69,7 +69,7 @@
       <h3 class="rule">Recently loved</h3>
       <ul class="loved">
         {% for l in loved %}
-        <li><a href="{{ l.link }}" target="_blank" rel="noopener">{{ l.title }}</a>
+        <li><a href="{{ l.link | safe_url }}" target="_blank" rel="noopener">{{ l.title }}</a>
             <span class="src">— {{ l.source }}</span></li>
         {% endfor %}
       </ul>

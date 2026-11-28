@@ -1,20 +1,45 @@
 """FastAPI app: ranked feed, feedback, sources, profile, background refresh."""
 import asyncio
 import datetime as dt
+import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import BackgroundTasks, FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import db, dives, fetch, llm
+from .sanitize import clean_html, safe_url
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+)
+log = logging.getLogger("news")
 
 FETCH_INTERVAL = 60 * 60          # fetch + score hourly
 REFLECT_INTERVAL = 24 * 60 * 60   # reflect daily
 DIVE_HOUR = 3                     # nightly deep dives from 03:00 local
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates.env.filters["safe_url"] = safe_url
+
+# Extra origins allowed to POST (comma-separated, e.g. "https://host.ts.net:8712").
+# Same-origin requests are always allowed.
+ALLOWED_ORIGINS = {
+    o.strip().rstrip("/") for o in os.environ.get("NEWS_ALLOWED_ORIGINS", "").split(",") if o.strip()
+}
+
+# Dive HTML is model output and feed items carry third-party URLs, so the page
+# never runs scripts it did not ship itself. Images may come from anywhere.
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src https: http: data:; connect-src 'self'; object-src 'none'; "
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
 
 
 async def _background_loop():
@@ -35,7 +60,7 @@ async def _background_loop():
             if dt.datetime.now().hour >= DIVE_HOUR:
                 await asyncio.to_thread(dives.generate_all)
         except Exception:
-            pass
+            log.exception("background loop iteration failed")
         await asyncio.sleep(FETCH_INTERVAL)
 
 
@@ -47,7 +72,87 @@ async def lifespan(app: FastAPI):
     task.cancel()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+
+
+def _same_origin(request: Request, origin: str) -> bool:
+    if origin.rstrip("/") in ALLOWED_ORIGINS:
+        return True
+    host = request.headers.get("host", "")
+    return bool(host) and urlsplit(origin).netloc == host
+
+
+@app.middleware("http")
+async def security(request: Request, call_next):
+    """Reject cross-site state changes (CSRF) and set security headers."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        site = request.headers.get("sec-fetch-site")
+        origin = request.headers.get("origin")
+        # Browsers send Sec-Fetch-Site; "same-site" covers other ports on the
+        # same host (other tailnet services), which must not POST here either.
+        if site and site not in ("same-origin", "none"):
+            return PlainTextResponse("cross-site request blocked", status_code=403)
+        if origin and origin != "null" and not _same_origin(request, origin):
+            return PlainTextResponse("cross-origin request blocked", status_code=403)
+        if origin == "null":
+            return PlainTextResponse("opaque origin blocked", status_code=403)
+    response = await call_next(request)
+    response.headers.setdefault("Content-Security-Policy", CSP)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
+
+
+@app.get("/api/status")
+def status():
+    """Machine-readable health and headline summary (for dashboards)."""
+    con = db.connect()
+    q = lambda sql, *a: con.execute(sql, a).fetchone()[0]
+    today = dt.date.today().isoformat()
+    data = {
+        "now": db.now(),
+        "last_fetch_ok": db.get_meta(con, "last_fetch_ok") or None,
+        "last_score_ok": db.get_meta(con, "last_score_ok") or None,
+        "last_reflect": db.get_meta(con, "last_reflect") or None,
+        "last_error": db.get_meta(con, "last_error") or None,
+        "newest_item": q("SELECT MAX(fetched_at) FROM items"),
+        "items_24h": q("SELECT COUNT(*) FROM items WHERE fetched_at > datetime('now','-1 day')"),
+        "unscored": q("SELECT COUNT(*) FROM items WHERE score IS NULL AND hidden = 0"),
+        "unscored_old": q(
+            "SELECT COUNT(*) FROM items WHERE score IS NULL AND hidden = 0 "
+            "AND fetched_at < datetime('now','-2 hours')"
+        ),
+        "unread_top": q(
+            "SELECT COUNT(*) FROM items WHERE read = 0 AND hidden = 0 AND dup_of IS NULL "
+            "AND score >= 70 AND fetched_at > datetime('now','-2 days')"
+        ),
+        "sources_active": q("SELECT COUNT(*) FROM sources WHERE active = 1"),
+        "pending_feedback": q("SELECT COUNT(*) FROM feedback WHERE reflected = 0"),
+        "dives_expected": len(dives.KINDS),
+        "dive_hour": DIVE_HOUR,
+        "today": today,
+        "dives_today": [
+            dict(r) for r in con.execute(
+                "SELECT id, kind, title, created_at FROM deep_dives WHERE day = ? ORDER BY id",
+                (today,),
+            )
+        ],
+        "headlines": [
+            dict(r) for r in con.execute(
+                "SELECT i.id, i.title, i.link, i.score, s.name AS source FROM items i "
+                "JOIN sources s ON s.id = i.source_id WHERE i.read = 0 AND i.hidden = 0 "
+                "AND i.dup_of IS NULL AND i.score IS NOT NULL "
+                "AND i.fetched_at > datetime('now','-1 day') "
+                "ORDER BY i.score DESC, i.id DESC LIMIT 6"
+            )
+        ],
+    }
+    con.close()
+    for h in data["headlines"]:
+        h["link"] = safe_url(h["link"])
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
 def _feedback_map(con):
@@ -170,6 +275,9 @@ def sources(request: Request):
 
 @app.post("/sources")
 def add_source(name: str = Form(...), url: str = Form(...), category: str = Form("")):
+    # feedparser also opens local paths and file:// URLs; only accept web feeds.
+    if not safe_url(url):
+        return PlainTextResponse("feed URL must start with http:// or https://", status_code=400)
     con = db.connect()
     with con:
         con.execute(
@@ -313,8 +421,11 @@ def dive_detail(request: Request, dive_id: int):
         "dive.html",
         {
             "dive": row,
+            "body": clean_html(row["html"]),
             "label": KIND_LABELS.get(row["kind"], row["kind"]),
-            "source_urls": [u for u in (row["sources"] or "").splitlines() if u.strip()],
+            "source_urls": [
+                u for u in (safe_url(x) for x in (row["sources"] or "").splitlines()) if u
+            ],
         },
     )
 

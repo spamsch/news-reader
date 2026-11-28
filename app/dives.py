@@ -1,24 +1,33 @@
 """Nightly LLM-written deep-dive articles: tech, global news, wellbeing, china, markets.
 
-Each article is researched and written by `claude -p` with web access
-(--dangerously-skip-permissions enables WebSearch/WebFetch in print mode).
+Each article is researched and written by `claude -p` with web access.
+The run gets WebSearch and WebFetch and nothing else: the model reads
+arbitrary web pages, so it must not have a shell or file access. The article
+comes back on stdout and is sanitized before it is stored.
 Tech and news dives are grounded in the reader's top feed items of the last
 24 hours plus web research; wellbeing is researched freely around resilience.
 Reader wishes (dive_wishes table) are injected into the next run and consumed.
 """
 import datetime as dt
-import pathlib
+import logging
+import os
 import re
 import subprocess
 
 from . import db, llm
+from .sanitize import clean_html
+
+log = logging.getLogger("news.dives")
+
+# Model for research runs; empty = CLI default.
+DIVE_MODEL = os.environ.get("NEWS_CLAUDE_DIVE_MODEL", "")
 
 TIMEOUT = 1200  # research + writing can take a while
 
 KINDS = ("tech", "news", "wellbeing", "china", "markets")
 
 # Reader's holdings, kept out of git (personal data). Edited by hand.
-PORTFOLIO_FILE = pathlib.Path(__file__).resolve().parent.parent / "portfolio.md"
+PORTFOLIO_FILE = db.DATA_DIR / "portfolio.md"
 
 BRIEFS = {
     "tech": """\
@@ -145,8 +154,15 @@ SOURCES:
 
 
 def _claude_research(prompt: str) -> str:
+    cmd = llm.CLAUDE_BASE + [
+        "--tools", "WebSearch,WebFetch",
+        "--allowedTools", "WebSearch,WebFetch",
+        "--permission-mode", "dontAsk",
+    ]
+    if DIVE_MODEL:
+        cmd += ["--model", DIVE_MODEL]
     proc = subprocess.run(
-        ["claude", "-p", "--dangerously-skip-permissions", "--output-format", "text"],
+        cmd,
         input=prompt,
         capture_output=True,
         text=True,
@@ -171,7 +187,7 @@ def _parse(raw: str):
     if len(html) < 500:
         raise ValueError("article body too short")
     srcs = re.findall(r"^-\s*(https?://\S+)", body_split[0], flags=re.MULTILINE)
-    return title, html, "\n".join(srcs)
+    return title, clean_html(html), "\n".join(srcs)
 
 
 def _feed_context(con, kind: str, hours: int = 26, limit: int = 18) -> str:
@@ -249,6 +265,10 @@ def generate_one(kind: str, day: str = "") -> bool:
         raw = _claude_research("".join(parts))
         title, html, sources = _parse(raw)
     except Exception:
+        log.exception("deep dive %s failed", kind)
+        con = db.connect()
+        db.set_meta(con, "last_error", f"dive {kind} failed at {db.now()} UTC")
+        con.close()
         return False
 
     con = db.connect()
@@ -272,5 +292,6 @@ def generate_all(day: str = "") -> int:
             if generate_one(kind, day):
                 done += 1
         except Exception:
+            log.exception("deep dive %s crashed", kind)
             continue
     return done

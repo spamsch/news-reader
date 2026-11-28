@@ -5,6 +5,7 @@ Providers (NEWS_LLM_PROVIDER):
   openai            — OpenAI chat completions API, needs $OPENAI_API_KEY
 """
 import json
+import logging
 import os
 import re
 import subprocess
@@ -12,6 +13,8 @@ import subprocess
 import httpx
 
 from . import db
+
+log = logging.getLogger("news.llm")
 
 PROVIDER = os.environ.get("NEWS_LLM_PROVIDER", "claude")
 OPENAI_MODEL = os.environ.get("NEWS_LLM_MODEL", "gpt-5-mini")
@@ -30,6 +33,16 @@ def headless_env() -> dict:
     exits immediately.
     """
     return {**os.environ, "TELEGRAM_STATE_DIR": "/nonexistent/news-reader-no-telegram"}
+
+
+# Flags shared by every headless run. Prompts carry untrusted feed text, so
+# no run gets MCP servers, slash commands or a saved session.
+CLAUDE_BASE = [
+    "claude", "-p", "--output-format", "text",
+    "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+]
+
+
 API_URL = "https://api.openai.com/v1/chat/completions"
 
 BATCH = 25
@@ -51,8 +64,12 @@ def _extract_json(text: str) -> str:
 
 
 def _claude(system: str, user: str, model: str = "") -> str:
-    """One-shot `claude -p` call: prompt over stdin, plain text out."""
-    cmd = ["claude", "-p", "--output-format", "text"]
+    """One-shot `claude -p` call: prompt over stdin, plain text out.
+
+    Scoring, dedupe and reflection only need text in and JSON out, so all
+    tools are disabled: an injected feed item cannot read files or run commands.
+    """
+    cmd = CLAUDE_BASE + ["--tools", ""]
     if model:
         cmd += ["--model", model]
     prompt = f"{system}\n\n---\n\n{user}\n\nRespond with the JSON object only, no prose."
@@ -133,7 +150,11 @@ def score_pending(limit: int = 200) -> int:
                     )
                     scored += 1
         except Exception:
+            log.exception("scoring batch failed")
+            db.set_meta(con, "last_error", f"score batch failed at {db.now()} UTC")
             continue
+    if rows and scored:
+        db.set_meta(con, "last_score_ok", db.now())
     con.close()
     return scored
 
@@ -182,7 +203,7 @@ def dedupe(days: int = 2) -> int:
                         )
                         folded += 1
     except Exception:
-        pass
+        log.exception("dedupe failed")
     con.close()
     return folded
 
@@ -240,9 +261,10 @@ def reflect() -> bool:
                 "UPDATE feedback SET reflected = 1 WHERE id IN (%s)"
                 % ",".join(str(r["id"]) for r in fb)
             )
-        db.set_meta(con, "last_reflect", "now")
+        db.set_meta(con, "last_reflect", db.now())
         con.close()
         return True
     except Exception:
+        log.exception("reflection failed")
         con.close()
         return False

@@ -56,6 +56,9 @@ start.
 | `NEWS_LLM_PROVIDER` | `claude` | `claude` (CLI) or `openai` (API fallback) |
 | `NEWS_CLAUDE_SCORE_MODEL` | `sonnet` | model for batch scoring |
 | `NEWS_CLAUDE_MODEL` | CLI default | model for reflection |
+| `NEWS_CLAUDE_DIVE_MODEL` | CLI default | model for deep-dive research runs |
+| `NEWS_DATA_DIR` | repo root | directory for `news.db` and `portfolio.md` |
+| `NEWS_ALLOWED_ORIGINS` | (none) | extra origins allowed to POST, comma-separated; same-origin always works |
 | `NEWS_LLM_MODEL` | `gpt-5-mini` | model when provider is `openai` |
 | `OPENAI_API_KEY` | — | only needed for the openai provider |
 
@@ -90,7 +93,37 @@ launchd keeps it alive and restarts it on reboot. Example
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.news-reader.plist
 ```
 
-Bind to `0.0.0.0` if you want it reachable over Tailscale.
+Prefer `tailscale serve --https=8712 http://127.0.0.1:8712` over binding to `0.0.0.0`.
+
+### Security model
+
+The reader feeds untrusted text (RSS items, fetched articles, web pages) to
+`claude -p`, so the model runs are locked down:
+
+- Scoring, dedupe and reflection run with `--tools ""`: no tools at all, text
+  in, JSON out.
+- Deep dives run with `--tools WebSearch,WebFetch` and `--permission-mode
+  dontAsk`. The model can research the web but has no shell and no file access.
+- All runs use `--strict-mcp-config --disable-slash-commands
+  --no-session-persistence`.
+- Dive HTML is model output and is sanitized with `nh3` (allowlist of the tags
+  the prompt asks for plus a small SVG subset) when stored and when rendered.
+- Every response carries a CSP without inline scripts; htmx is vendored in
+  `app/static`, not loaded from a CDN.
+- Feed, item and image URLs must be `http(s)`. `javascript:` links and local
+  feed paths are dropped.
+- POSTs from other origins are rejected (`Sec-Fetch-Site` / `Origin` check),
+  including other ports on the same host.
+
+There is no login. Run it on localhost or behind a private network
+(Tailscale `serve`, for example).
+
+### Run as a service (Linux)
+
+Run it as its own user with the data outside the checkout, for example
+`NEWS_DATA_DIR=/var/lib/news-reader` and `TZ=Europe/Berlin` (the nightly dives
+start at 03:00 local time). `claude -p` authenticates with
+`CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`.
 
 ## Endpoints
 
@@ -101,6 +134,7 @@ Bind to `0.0.0.0` if you want it reachable over Tailscale.
 | `/profile` | view/edit taste profile, trigger reflection |
 | `/dives` | deep-dive archive, wishes, manual generation |
 | `POST /refresh` | fetch + score now |
+| `/api/status` | JSON health and headline summary for dashboards |
 
 ## Stack
 

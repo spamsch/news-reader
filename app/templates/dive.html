@@ -9,7 +9,7 @@
     <span class="dim" style="font: 13px -apple-system, sans-serif; margin-left: 8px;">{{ dive.day }}</span>
   </p>
   <h1>{{ dive.title }}</h1>
-  {{ dive.html | safe }}
+  {{ body | safe }}
 </article>
 
 {% if source_urls %}

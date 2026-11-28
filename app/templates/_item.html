@@ -1,6 +1,6 @@
 <article class="item {{ variant | default('compact') }}" id="item-{{ item.id }}">
-  {% if item.image %}<a class="thumb" href="{{ item.link }}" target="_blank" rel="noopener"
-      onclick="fetch('/read/{{ item.id }}', {method: 'POST'})"><img src="{{ item.image }}" alt="" referrerpolicy="no-referrer" onerror="this.closest('a').remove()"></a>{% endif %}
+  {% if item.image | safe_url %}<a class="thumb" href="{{ item.link | safe_url }}" target="_blank" rel="noopener"
+      data-read="{{ item.id }}"><img src="{{ item.image | safe_url }}" alt="" referrerpolicy="no-referrer"></a>{% endif %}
   <div class="body">
     <div class="meta">
       {% if item.score is not none %}
@@ -11,15 +11,15 @@
       <span>{{ item.source }}</span>
       {% if item.published %}<span>· {{ item.published[5:16] }}</span>{% endif %}
     </div>
-    <h2><a href="{{ item.link }}" target="_blank" rel="noopener"
-           onclick="fetch('/read/{{ item.id }}', {method: 'POST'})">{{ item.title }}</a></h2>
+    <h2><a href="{{ item.link | safe_url }}" target="_blank" rel="noopener"
+           data-read="{{ item.id }}">{{ item.title }}</a></h2>
     {% if item.reason %}<div class="reason">{{ item.reason }}</div>{% endif %}
     {% set cut = 500 if variant == 'lead' else 260 if variant == 'secondary' else 150 %}
     {% if item.summary %}<p class="summary">{{ item.summary[:cut] }}{% if item.summary|length > cut %}…{% endif %}</p>{% endif %}
     {% set also = (dups | default({})).get(item.id) %}
     {% if also %}
     <div class="also">Also covered by
-      {% for a in also %}<a href="{{ a.link }}" target="_blank" rel="noopener">{{ a.source }}</a>{{ ", " if not loop.last }}{% endfor %}
+      {% for a in also %}<a href="{{ a.link | safe_url }}" target="_blank" rel="noopener">{{ a.source }}</a>{{ ", " if not loop.last }}{% endfor %}
     </div>
     {% endif %}
     <div class="actions">
