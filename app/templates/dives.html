@@ -4,7 +4,7 @@
 {% block content %}
 
 <div class="toolbar">
-  <span>Vier recherchierte Artikel pro Nacht: Tech · Global News · Wellbeing · China</span>
+  <span>Fünf recherchierte Artikel pro Nacht: Tech · Global News · Wellbeing · China · Märkte</span>
   <form method="post" action="/dives/generate">
     <button type="submit">✍︎ Fehlende jetzt generieren</button>
   </form>
@@ -42,6 +42,7 @@
       <option value="news">Global News</option>
       <option value="wellbeing">Wellbeing</option>
       <option value="china">China</option>
+      <option value="markets">Märkte</option>
     </select>
     <input type="text" name="text" placeholder="z.B. Mehr zu lokalen LLMs / weniger Politik / Thema X vertiefen" style="flex:1; min-width: 240px;">
     <button class="btn" type="submit">Merken</button>

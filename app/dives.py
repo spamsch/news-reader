@@ -1,4 +1,4 @@
-"""Nightly LLM-written deep-dive articles: tech, global news, wellbeing.
+"""Nightly LLM-written deep-dive articles: tech, global news, wellbeing, china, markets.
 
 Each article is researched and written by `claude -p` with web access
 (--dangerously-skip-permissions enables WebSearch/WebFetch in print mode).
@@ -7,14 +7,18 @@ Tech and news dives are grounded in the reader's top feed items of the last
 Reader wishes (dive_wishes table) are injected into the next run and consumed.
 """
 import datetime as dt
+import pathlib
 import re
 import subprocess
 
-from . import db
+from . import db, llm
 
 TIMEOUT = 1200  # research + writing can take a while
 
-KINDS = ("tech", "news", "wellbeing", "china")
+KINDS = ("tech", "news", "wellbeing", "china", "markets")
+
+# Reader's holdings, kept out of git (personal data). Edited by hand.
+PORTFOLIO_FILE = pathlib.Path(__file__).resolve().parent.parent / "portfolio.md"
 
 BRIEFS = {
     "tech": """\
@@ -48,6 +52,26 @@ welche Aspekte bereits behandelt wurden. Nimm einen frischen, spezifischen
 Winkel (z.B. ein Sektor, eine Region, ein Mechanismus, ein aktuelles Ereignis)
 und bohre dort tief. Recherchiere aktiv im Web nach aktuellen Zahlen, Studien
 und Primärquellen.""",
+    "markets": """\
+Ein Märkte Deep Dive für einen langfristigen Privatanleger (Horizont 10+ Jahre,
+Wohnsitz Deutschland, Depot in EUR). Thema sind die Aktienmärkte, aber immer
+durch die Brille der Langfriststrategie: Was hält über ein Jahrzehnt, was ist
+Rauschen? Bewertungsniveaus (KGV, Shiller-CAPE, Gewinnrenditen), Zinsen und
+Inflation, Gewinnwachstum, Konzentration (Magnificent 7, Index-Klumpenrisiko),
+Regionen (USA vs. Europa vs. Schwellenländer), Sektoren im Strukturwandel
+(KI-Capex, Energie, Rohstoffe), Währungsrisiko USD/EUR, Kosten und Steuern
+(Abgeltungsteuer, Vorabpauschale, thesaurierend vs. ausschüttend).
+Beziehe dich konkret auf das Depot des Lesers (unten): Wo liegen Klumpen und
+Lücken, welche Positionen tragen eine These, welche sind Zufall? Was spricht
+für ETF-Kern plus Einzelwerte, was dagegen? Wie sähe eine sinnvolle
+Langfrist-Allokation und ein Sparplan-/Rebalancing-Regelwerk aus?
+Keine Kursziele, kein Market-Timing, keine Tagestrading-Tipps. Beschreibe die
+historische Evidenz ehrlich (inklusive langer Durststrecken wie Nikkei 1989
+oder S&P 500 2000-2013) und benenne, wo die Zahlen gegen den Leser sprechen.
+Ein kurzer Hinweis am Ende, dass dies keine Anlageberatung ist, genügt.
+Wähle jede Nacht einen ANDEREN Blickwinkel (siehe bereits behandelte Artikel).
+Recherchiere aktiv im Web nach aktuellen Marktdaten, Studien (z.B. Dimson/
+Marsh/Staunton, SPIVA, Morningstar) und Primärquellen.""",
 }
 
 SYSTEM = """\
@@ -127,6 +151,7 @@ def _claude_research(prompt: str) -> str:
         capture_output=True,
         text=True,
         timeout=TIMEOUT,
+        env=llm.headless_env(),
     )
     if proc.returncode != 0:
         raise RuntimeError(f"claude -p failed: {proc.stderr[:300]}")
@@ -152,7 +177,7 @@ def _parse(raw: str):
 def _feed_context(con, kind: str, hours: int = 26, limit: int = 18) -> str:
     if kind == "tech":
         cat = "s.category NOT IN ('german', 'world')"
-    elif kind == "news":
+    elif kind in ("news", "markets"):
         cat = "s.category IN ('german', 'world')"
     else:
         return ""
@@ -197,6 +222,11 @@ def generate_one(kind: str, day: str = "") -> bool:
     con.close()
 
     parts = [SYSTEM, "\n\nAUFTRAG:\n" + BRIEFS[kind]]
+    if kind == "markets" and PORTFOLIO_FILE.exists():
+        parts.append(
+            "\n\nDEPOT DES LESERS (Stand siehe Datei; Prozent = Gewinn/Verlust seit Kauf):\n"
+            + PORTFOLIO_FILE.read_text().strip()
+        )
     if feed_ctx:
         parts.append(
             "\n\nFEED-ARTIKEL DER LETZTEN 24H (Ausgangsmaterial, Score = Relevanz für den Leser):\n"
@@ -235,7 +265,7 @@ def generate_one(kind: str, day: str = "") -> bool:
 
 
 def generate_all(day: str = "") -> int:
-    """Generate all three dives for the day. Returns number written."""
+    """Generate all dives for the day. Returns number written."""
     done = 0
     for kind in KINDS:
         try:

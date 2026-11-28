@@ -13,3 +13,6 @@ wheels/
 news.db
 news.db-*
 server.log
+
+# Personal holdings fed to the markets dive
+portfolio.md

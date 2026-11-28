@@ -18,6 +18,18 @@ OPENAI_MODEL = os.environ.get("NEWS_LLM_MODEL", "gpt-5-mini")
 CLAUDE_MODEL = os.environ.get("NEWS_CLAUDE_MODEL", "")  # reflection; empty = CLI default
 CLAUDE_SCORE_MODEL = os.environ.get("NEWS_CLAUDE_SCORE_MODEL", "sonnet")  # fast batch scoring
 API_KEY = os.environ.get("OPENAI_API_KEY", "")
+
+
+def headless_env() -> dict:
+    """Environment for spawned `claude -p` runs.
+
+    `claude -p` loads the user's plugins, including the Telegram channel. A
+    second Telegram poller on the same bot token kicks the interactive
+    session's poller off (Telegram allows one getUpdates consumer per bot).
+    Pointing the plugin at an empty state dir means it finds no token and
+    exits immediately.
+    """
+    return {**os.environ, "TELEGRAM_STATE_DIR": "/nonexistent/news-reader-no-telegram"}
 API_URL = "https://api.openai.com/v1/chat/completions"
 
 BATCH = 25
@@ -45,7 +57,8 @@ def _claude(system: str, user: str, model: str = "") -> str:
         cmd += ["--model", model]
     prompt = f"{system}\n\n---\n\n{user}\n\nRespond with the JSON object only, no prose."
     proc = subprocess.run(
-        cmd, input=prompt, capture_output=True, text=True, timeout=300
+        cmd, input=prompt, capture_output=True, text=True, timeout=300,
+        env=headless_env(),
     )
     if proc.returncode != 0:
         raise RuntimeError(f"claude -p failed: {proc.stderr[:300]}")

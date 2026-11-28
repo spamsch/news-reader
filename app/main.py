@@ -275,6 +275,7 @@ KIND_LABELS = {
     "news": "Global News",
     "wellbeing": "Wellbeing",
     "china": "China",
+    "markets": "Märkte",
 }
 
 
@@ -284,7 +285,7 @@ def dives_index(request: Request):
     rows = con.execute(
         "SELECT id, kind, day, title, created_at FROM deep_dives "
         "ORDER BY day DESC, CASE kind WHEN 'tech' THEN 0 WHEN 'news' THEN 1 "
-        "WHEN 'wellbeing' THEN 2 ELSE 3 END"
+        "WHEN 'wellbeing' THEN 2 WHEN 'china' THEN 3 ELSE 4 END"
     ).fetchall()
     pending = con.execute(
         "SELECT COUNT(*) FROM dive_wishes WHERE consumed = 0"
