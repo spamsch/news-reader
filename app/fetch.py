@@ -1,11 +1,15 @@
 """Feed fetching: pull active sources, insert new items."""
 import html
+import logging
 import re
 import time
 
 import feedparser
 
 from . import db
+from .sanitize import safe_url
+
+log = logging.getLogger("news.fetch")
 
 
 BOILERPLATE = re.compile(
@@ -43,12 +47,12 @@ def _strip_title(text: str, title: str) -> str:
 def _image_from_entry(e) -> str:
     """Best-effort image URL from a feed entry."""
     for m in list(e.get("media_content", [])) + list(e.get("media_thumbnail", [])):
-        u = m.get("url", "")
-        if u.startswith("http"):
+        u = safe_url(m.get("url", ""))
+        if u:
             return u
     for enc in e.get("enclosures", []):
-        if enc.get("type", "").startswith("image") and enc.get("href", "").startswith("http"):
-            return enc["href"]
+        if enc.get("type", "").startswith("image") and safe_url(enc.get("href", "")):
+            return enc["href"].strip()
     m = re.search(r'<img[^>]+src=["\'](https?://[^"\']+)', e.get("summary", ""))
     return m.group(1) if m else ""
 
@@ -97,7 +101,7 @@ def enrich_pending(limit: int = 60, min_len: int = 120) -> int:
                 text = _strip_title(_clean(extracted or ""), r["title"])
                 image = _image_from_html(downloaded)
         except Exception:
-            pass
+            log.warning("enrich failed for item %s", r["id"], exc_info=True)
         with con:
             con.execute(
                 "UPDATE items SET enriched = 1, "
@@ -117,13 +121,18 @@ def fetch_all() -> int:
     sources = con.execute("SELECT * FROM sources WHERE active = 1").fetchall()
     new = 0
     for src in sources:
+        if not safe_url(src["url"]):
+            log.warning("skipping source %s: not an http(s) URL", src["id"])
+            continue
         try:
             feed = feedparser.parse(src["url"])
         except Exception:
+            log.warning("feed %s failed", src["url"], exc_info=True)
             continue
         for e in feed.entries[:40]:
             guid = e.get("id") or e.get("link")
-            if not guid or not e.get("title") or not e.get("link"):
+            link = safe_url(e.get("link", ""))
+            if not guid or not e.get("title") or not link:
                 continue
             published = ""
             for key in ("published_parsed", "updated_parsed"):
@@ -139,7 +148,7 @@ def fetch_all() -> int:
                             src["id"],
                             guid,
                             _clean(e["title"], 300),
-                            e["link"],
+                            link,
                             _clean_summary(e.get("summary", "")),
                             published,
                             _image_from_entry(e),
@@ -147,6 +156,8 @@ def fetch_all() -> int:
                     )
                     new += cur.rowcount
             except Exception:
+                log.warning("insert failed for %s", guid, exc_info=True)
                 continue
+    db.set_meta(con, "last_fetch_ok", db.now())
     con.close()
     return new

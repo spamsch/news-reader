@@ -1,8 +1,13 @@
 """SQLite persistence for the news reader."""
+import datetime as dt
+import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "news.db"
+# Runtime data (news.db, portfolio.md). Defaults to the repo root; set
+# NEWS_DATA_DIR to keep data out of the code directory (e.g. /var/lib/news-reader).
+DATA_DIR = Path(os.environ.get("NEWS_DATA_DIR") or Path(__file__).resolve().parent.parent)
+DB_PATH = DATA_DIR / "news.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -126,6 +131,11 @@ def set_profile(con: sqlite3.Connection, text: str) -> None:
         con.execute(
             "UPDATE profile SET text = ?, updated_at = datetime('now') WHERE id = 1", (text,)
         )
+
+
+def now() -> str:
+    """UTC timestamp in the same format SQLite's datetime('now') produces."""
+    return dt.datetime.now(dt.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def get_meta(con: sqlite3.Connection, key: str, default: str = "") -> str:
