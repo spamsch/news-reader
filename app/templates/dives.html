@@ -29,24 +29,4 @@
   {% endfor %}
 </div>
 
-<div class="wish-box">
-  <h3>Wünsche für den nächsten Run</h3>
-  <p class="dim" style="font-size:13px; margin: 0 0 10px;">
-    Wird beim nächsten nächtlichen Lauf berücksichtigt und dann abgehakt.
-    {% if pending_wishes %}Offen: {{ pending_wishes }}.{% endif %}
-  </p>
-  <form method="post" action="/dives/wish" style="display:flex; gap:8px; flex-wrap:wrap;">
-    <select name="kind">
-      <option value="all">Alle</option>
-      <option value="tech">Tech</option>
-      <option value="news">Global News</option>
-      <option value="wellbeing">Wellbeing</option>
-      <option value="china">China</option>
-      <option value="markets">Märkte</option>
-    </select>
-    <input type="text" name="text" placeholder="z.B. Mehr zu lokalen LLMs / weniger Politik / Thema X vertiefen" style="flex:1; min-width: 240px;">
-    <button class="btn" type="submit">Merken</button>
-  </form>
-</div>
-
 {% endblock %}

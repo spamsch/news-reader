@@ -23,14 +23,7 @@
 </div>
 {% endif %}
 
-<div class="wish-box">
-  <h3>Wünsche für morgen</h3>
-  <form method="post" action="/dives/wish" style="display:flex; gap:8px; flex-wrap:wrap;">
-    <input type="hidden" name="kind" value="{{ dive.kind }}">
-    <input type="text" name="text" placeholder="Was soll der nächste {{ label }} Deep Dive anders machen oder vertiefen?" style="flex:1; min-width: 240px;">
-    <button class="btn" type="submit">Merken</button>
-  </form>
-  <p class="dim" style="font-size: 12px; margin: 8px 0 0;"><a href="/dives">← Alle Deep Dives</a></p>
-</div>
+{% include "_assess.html" %}
+<p class="dim" style="max-width:760px; margin: 12px auto 0; font-size: 12px;"><a href="/dives">← Alle Deep Dives</a></p>
 
 {% endblock %}

@@ -1,0 +1,22 @@
+<div class="assess" id="assess">
+  <h3>Wie war der Artikel?</h3>
+  <p class="dim" style="font-size:13px; margin: 0 0 10px;">Ein Tipp pro Zeile genügt. Die nächsten {{ label }} Deep Dives richten sich danach.</p>
+  {% for field, q, opts in questions %}
+  <div class="assess-row">
+    <span class="assess-q">{{ q }}</span>
+    {% for value, text in opts %}
+    <form hx-post="/dives/{{ dive.id }}/assess" hx-target="#assess" hx-swap="outerHTML">
+      <input type="hidden" name="field" value="{{ field }}">
+      <input type="hidden" name="value" value="{{ '' if fb[field] == value else value }}">
+      <button type="submit" class="assess-b{{ ' on' if fb[field] == value }}" aria-pressed="{{ 'true' if fb[field] == value else 'false' }}">{{ text }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <form hx-post="/dives/{{ dive.id }}/assess" hx-target="#assess" hx-swap="outerHTML" style="display:flex; gap:8px; flex-wrap:wrap; margin-top: 10px;">
+    <input type="hidden" name="field" value="note">
+    <input type="text" name="value" value="{{ fb.note }}" maxlength="400" placeholder="Was soll bei den nächsten anders sein? (optional)" style="flex:1; min-width: 240px;">
+    <button class="btn" type="submit">Merken</button>
+  </form>
+  {% if saved %}<p class="dim" style="font-size: 12px; margin: 8px 0 0;">Gemerkt.</p>{% endif %}
+</div>

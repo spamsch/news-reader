@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 CREATE TABLE IF NOT EXISTS deep_dives (
     id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL,               -- tech | news | wellbeing
+    kind TEXT NOT NULL,               -- tech | news | wellbeing | china | markets
     day TEXT NOT NULL,                -- YYYY-MM-DD the article belongs to
     title TEXT NOT NULL,
     html TEXT NOT NULL,               -- article body HTML (may contain inline SVG / imgs)
@@ -65,7 +65,16 @@ CREATE TABLE IF NOT EXISTS deep_dives (
     created_at TEXT DEFAULT (datetime('now')),
     UNIQUE(kind, day)
 );
-CREATE TABLE IF NOT EXISTS dive_wishes (
+CREATE TABLE IF NOT EXISTS dive_feedback (   -- the reader's quick assessment of one deep dive; shapes later ones
+    dive_id INTEGER PRIMARY KEY,
+    overall TEXT DEFAULT '',          -- more | ok | less
+    topic TEXT DEFAULT '',            -- hit | meh | miss
+    depth TEXT DEFAULT '',            -- shallow | ok | deep
+    length TEXT DEFAULT '',           -- short | ok | long
+    note TEXT DEFAULT '',
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS dive_wishes (      -- no longer used (replaced by dive_feedback); kept for its rows
     id INTEGER PRIMARY KEY,
     kind TEXT NOT NULL DEFAULT 'all', -- tech | news | wellbeing | all
     text TEXT NOT NULL,
@@ -111,6 +120,8 @@ def init() -> None:
     con = connect()
     with con:
         con.executescript(SCHEMA)
+        if "summary" not in {r[1] for r in con.execute("PRAGMA table_info(deep_dives)")}:
+            con.execute("ALTER TABLE deep_dives ADD COLUMN summary TEXT DEFAULT ''")   # two lines, for later runs
         if con.execute("SELECT COUNT(*) FROM sources").fetchone()[0] == 0:
             con.executemany(
                 "INSERT INTO sources (name, url, category) VALUES (?, ?, ?)",

@@ -395,9 +395,6 @@ def dives_index(request: Request):
         "ORDER BY day DESC, CASE kind WHEN 'tech' THEN 0 WHEN 'news' THEN 1 "
         "WHEN 'wellbeing' THEN 2 WHEN 'china' THEN 3 ELSE 4 END"
     ).fetchall()
-    pending = con.execute(
-        "SELECT COUNT(*) FROM dive_wishes WHERE consumed = 0"
-    ).fetchone()[0]
     con.close()
     days = {}
     for r in rows:
@@ -405,7 +402,7 @@ def dives_index(request: Request):
     return templates.TemplateResponse(
         request,
         "dives.html",
-        {"days": days, "labels": KIND_LABELS, "pending_wishes": pending},
+        {"days": days, "labels": KIND_LABELS},
     )
 
 
@@ -413,6 +410,7 @@ def dives_index(request: Request):
 def dive_detail(request: Request, dive_id: int):
     con = db.connect()
     row = con.execute("SELECT * FROM deep_dives WHERE id = ?", (dive_id,)).fetchone()
+    fb = _dive_feedback(con, dive_id)
     con.close()
     if not row:
         return RedirectResponse("/dives", status_code=303)
@@ -421,6 +419,9 @@ def dive_detail(request: Request, dive_id: int):
         "dive.html",
         {
             "dive": row,
+            "fb": fb,
+            "questions": ASSESS_QUESTIONS,
+            "saved": False,
             "body": clean_html(row["html"]),
             "label": KIND_LABELS.get(row["kind"], row["kind"]),
             "source_urls": [
@@ -430,18 +431,40 @@ def dive_detail(request: Request, dive_id: int):
     )
 
 
-@app.post("/dives/wish")
-def add_wish(kind: str = Form("all"), text: str = Form(...)):
-    text = text.strip()
-    if text:
-        con = db.connect()
-        with con:
-            con.execute(
-                "INSERT INTO dive_wishes (kind, text) VALUES (?, ?)",
-                (kind if kind in dives.KINDS else "all", text),
-            )
+# The reader's quick assessment under a deep dive: one tap per line, a second tap on the same answer clears it.
+ASSESS_QUESTIONS = [
+    ("overall", "Insgesamt", [("more", "Mehr davon"), ("ok", "In Ordnung"), ("less", "Nicht meins")]),
+    ("topic", "Themenwahl", [("hit", "Treffer"), ("meh", "Egal"), ("miss", "Daneben")]),
+    ("depth", "Tiefe", [("shallow", "Zu flach"), ("ok", "Passt"), ("deep", "Zu detailliert")]),
+    ("length", "Länge", [("short", "Zu kurz"), ("ok", "Passt"), ("long", "Zu lang")]),
+]
+ASSESS_VALUES = {field: {v for v, _ in opts} for field, _, opts in ASSESS_QUESTIONS}
+
+
+def _dive_feedback(con, dive_id: int) -> dict:
+    row = con.execute("SELECT * FROM dive_feedback WHERE dive_id = ?", (dive_id,)).fetchone()
+    return {k: (row[k] if row else "") or "" for k in ("overall", "topic", "depth", "length", "note")}
+
+
+@app.post("/dives/{dive_id}/assess", response_class=HTMLResponse)
+def assess_dive(request: Request, dive_id: int, field: str = Form(...), value: str = Form("")):
+    con = db.connect()
+    row = con.execute("SELECT id, kind FROM deep_dives WHERE id = ?", (dive_id,)).fetchone()
+    if not row or not (field == "note" or (field in ASSESS_VALUES and value in ASSESS_VALUES[field] | {""})):
         con.close()
-    return RedirectResponse("/dives", status_code=303)
+        return HTMLResponse("", status_code=400)
+    value = " ".join(value.split())[:400] if field == "note" else value
+    with con:
+        con.execute("INSERT OR IGNORE INTO dive_feedback (dive_id) VALUES (?)", (dive_id,))
+        con.execute(f"UPDATE dive_feedback SET {field} = ?, updated_at = datetime('now') WHERE dive_id = ?", (value, dive_id))
+    fb = _dive_feedback(con, dive_id)
+    con.close()
+    return templates.TemplateResponse(
+        request,
+        "_assess.html",
+        {"dive": row, "fb": fb, "questions": ASSESS_QUESTIONS, "saved": True,
+         "label": KIND_LABELS.get(row["kind"], row["kind"])},
+    )
 
 
 @app.post("/dives/generate")
