@@ -161,3 +161,40 @@ def fetch_all() -> int:
     db.set_meta(con, "last_fetch_ok", db.now())
     con.close()
     return new
+
+
+HOT_FEED = "https://hnrss.org/frontpage?points=250"   # front-page stories above 250 points, with their counts (a larger count makes hnrss answer 502)
+
+
+def fetch_hot() -> int:
+    """Refresh the much-discussed Hacker News stories and their point and comment counts. Returns rows seen."""
+    try:
+        feed = feedparser.parse(HOT_FEED)
+    except Exception:
+        log.warning("hot feed failed", exc_info=True)
+        return 0
+    if getattr(feed, "status", 200) >= 400:   # hnrss answers 502 now and then: keep what we have, try again next hour
+        log.warning("hot feed answered %s", feed.status)
+        return 0
+    num = lambda pat, text: int(m.group(1)) if (m := re.search(pat, text)) else 0
+    con = db.connect()
+    seen = 0
+    for e in feed.entries[:30]:
+        guid, link = e.get("id") or e.get("link"), safe_url(e.get("link", ""))
+        if not guid or not e.get("title") or not link:
+            continue
+        raw = e.get("summary", "")
+        published = time.strftime("%Y-%m-%d %H:%M:%S", e["published_parsed"]) if e.get("published_parsed") else ""
+        with con:
+            con.execute(
+                "INSERT INTO hn_hot (guid, title, link, comments_url, points, comments, published) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(guid) DO UPDATE SET points = excluded.points, comments = excluded.comments, "
+                "title = excluded.title, updated_at = datetime('now')",
+                (guid, _clean(e["title"], 300), link, safe_url(e.get("comments", "")) or "",
+                 num(r"Points:\s*(\d+)", raw), num(r"#\s*Comments:\s*(\d+)", raw), published),
+            )
+        seen += 1
+    with con:
+        con.execute("DELETE FROM hn_hot WHERE first_seen < datetime('now', '-14 days')")
+    con.close()
+    return seen

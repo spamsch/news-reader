@@ -47,6 +47,7 @@ async def _background_loop():
     while True:
         try:
             await asyncio.to_thread(fetch.fetch_all)
+            await asyncio.to_thread(fetch.fetch_hot)
             await asyncio.to_thread(fetch.enrich_pending)
             await asyncio.to_thread(llm.score_pending)
             await asyncio.to_thread(llm.dedupe)
@@ -146,6 +147,26 @@ def status():
                 "AND i.dup_of IS NULL AND i.score IS NOT NULL "
                 "AND i.fetched_at > datetime('now','-1 day') "
                 "ORDER BY i.score DESC, i.id DESC LIMIT 6"
+            )
+        ],
+        # newest first, for "what came in since I last looked"; the dashboard decides what counts as new
+        "recent": [
+            dict(r) for r in con.execute(
+                "SELECT i.id, i.title, i.link, i.score, i.read, i.fetched_at, s.name AS source FROM items i "
+                "JOIN sources s ON s.id = i.source_id WHERE i.hidden = 0 AND i.dup_of IS NULL "
+                "AND i.score >= 40 AND i.fetched_at > datetime('now','-1 day') "
+                "ORDER BY i.fetched_at DESC, i.score DESC LIMIT 40"
+            )
+        ],
+        # what Hacker News talks about most, whatever the taste profile makes of it
+        "discussed": [
+            dict(r) for r in con.execute(
+                "SELECT h.title, h.link, h.comments_url, h.points, h.comments, h.published, "
+                "(SELECT i.id FROM items i WHERE i.link = h.link LIMIT 1) AS id, "
+                "(SELECT i.score FROM items i WHERE i.link = h.link LIMIT 1) AS score, "
+                "(SELECT i.read FROM items i WHERE i.link = h.link LIMIT 1) AS read "
+                "FROM hn_hot h WHERE h.published > datetime('now','-36 hours') "
+                "ORDER BY h.points DESC LIMIT 12"
             )
         ],
     }

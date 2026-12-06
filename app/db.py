@@ -65,6 +65,17 @@ CREATE TABLE IF NOT EXISTS deep_dives (
     created_at TEXT DEFAULT (datetime('now')),
     UNIQUE(kind, day)
 );
+CREATE TABLE IF NOT EXISTS hn_hot (           -- what Hacker News discusses most, whatever the taste profile says
+    guid TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    link TEXT NOT NULL,
+    comments_url TEXT DEFAULT '',
+    points INTEGER DEFAULT 0,
+    comments INTEGER DEFAULT 0,
+    published TEXT DEFAULT '',
+    first_seen TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS dive_feedback (   -- the reader's quick assessment of one deep dive; shapes later ones
     dive_id INTEGER PRIMARY KEY,
     overall TEXT DEFAULT '',          -- more | ok | less
